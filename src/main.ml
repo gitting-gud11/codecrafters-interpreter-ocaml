@@ -141,7 +141,7 @@ module Tokenizer = struct
 
   let reserved_keywords = StringMap.of_list reserved_pairs
 
-  type lexed_program = Success of token list | Malformed
+  type lexed_program = { program_tokens : token list; well_formed : bool }
 
   type state = {
     mutable start : int;
@@ -152,16 +152,18 @@ module Tokenizer = struct
   }
 
   let report (line, where, message) =
-    prerr_endline ("line " ^ line ^ " Error " ^ where ^ ": " ^ message)
+    prerr_endline ("[line " ^ line ^ "] Error" ^ where ^ ": " ^ message)
 
   let error (line, message) = report (line, "", message)
 
   let rec lox_lexer (lex_state, tokens_acc) =
     if lex_state.current >= String.length lex_state.program then
+      let tokens_res =
+        List.rev (create_token (EOF, "", Nil, lex_state.line) :: tokens_acc)
+      in
       if lex_state.well_formed then
-        ( List.rev (create_token (EOF, "", Nil, lex_state.line) :: tokens_acc),
-          true )
-      else ([], false)
+        { program_tokens = tokens_res; well_formed = true }
+      else { program_tokens = tokens_res; well_formed = false }
     else
       let c = String.get lex_state.program lex_state.current in
       lex_state.current <- lex_state.current + 1;
@@ -213,8 +215,10 @@ module Tokenizer = struct
               create_token (STAR, "*", Nil, lex_state.line) :: tokens_acc )
       | _ ->
           lex_state.well_formed <- false;
-          error (Int.to_string lex_state.line, "Unexpected Character");
-          lox_lexer (lex_state, [])
+          error
+            ( Int.to_string lex_state.line,
+              "Unexpected character: " ^ String.of_char c );
+          lox_lexer (lex_state, tokens_acc)
 
   let tokenize file_contents =
     let lex_state =
@@ -226,8 +230,7 @@ module Tokenizer = struct
         well_formed = true;
       }
     in
-    let lexed_tokens, is_well_formed = lox_lexer (lex_state, []) in
-    if is_well_formed then Success lexed_tokens else Malformed
+    lox_lexer (lex_state, [])
 
   let rec print_lexed_tokens token_list =
     match token_list with
@@ -248,14 +251,6 @@ let rec run_repl () =
     print_newline ();
     run_repl ())
 
-(*Textbook demonstration is quite imperative in style*)
-(*Think about modularity later for now leave everything in one file*)
-(*Code snippet refers to hadError=false in report this uses state*)
-(* let error (line,message) = report(line,"",message)
-
-let report (line,where,message) =
-  Printf.eprintf ("[line "^ line^ " ] Error "^where^": "^message) *)
-
 let () =
   if Array.length Sys.argv = 1 then run_repl ();
 
@@ -275,17 +270,6 @@ let () =
   (* You can use print statements as follows for debugging, they'll be visible when running tests. *)
   Printf.eprintf "Logs from your program will appear here!\n";
 
-  (*Assumption that command is tokenize at this point*)
-  if String.length file_contents > 0 then
-    (* Implement & use your scanner here *)
-    let lexed_tokens = Tokenizer.tokenize file_contents in
-    match lexed_tokens with
-    | Success token_list -> Tokenizer.print_lexed_tokens token_list
-    | Malformed -> ()
-    (* Tokenizer.print_lexed_tokens lexed_tokens;
-    failwith "Scanner not implemented" *)
-  else
-    (* TODO: Uncomment the code below to pass the first stage *)
-    print_endline "EOF  null";
-  (* Placeholder, replace this line when implementing the scanner *)
-  ()
+  let lexed_file = Tokenizer.tokenize file_contents in
+  Tokenizer.print_lexed_tokens lexed_file.program_tokens;
+  if lexed_file.well_formed then () else exit 65
