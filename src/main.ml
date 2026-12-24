@@ -156,8 +156,20 @@ module Tokenizer = struct
 
   let error (line, message) = report (line, "", message)
 
+  (*can advance and match*)
+  let can_match (program, idx, m) =
+    if idx < String.length program then String.get program idx = m else false
+
+  let rec find_end_of_comment (program, index) =
+    if index >= String.length program || String.get program index = '\n' then
+      index
+    else find_end_of_comment (program, index + 1)
+
+  (*Goal is to ensure referential transparency*)
   let rec lox_lexer (lex_state, tokens_acc) =
-    if lex_state.current >= String.length lex_state.program then
+    lex_state.start <- lex_state.current;
+    (*Position of current lexeme that is being read*)
+    if lex_state.start >= String.length lex_state.program then
       let tokens_res =
         List.rev (create_token (EOF, "", Nil, lex_state.line) :: tokens_acc)
       in
@@ -213,6 +225,53 @@ module Tokenizer = struct
           lox_lexer
             ( lex_state,
               create_token (STAR, "*", Nil, lex_state.line) :: tokens_acc )
+      | '!' ->
+          let lox_token =
+            if can_match (lex_state.program, lex_state.current, '=') then (
+              lex_state.current <- lex_state.current + 1;
+              create_token (BANG_EQUAL, "!=", Nil, lex_state.line))
+            else create_token (BANG, "!", Nil, lex_state.line)
+          in
+          lox_lexer (lex_state, lox_token :: tokens_acc)
+      | '=' ->
+          let lox_token =
+            if can_match (lex_state.program, lex_state.current, '=') then (
+              lex_state.current <- lex_state.current + 1;
+              create_token (EQUAL_EQUAL, "==", Nil, lex_state.line))
+            else create_token (EQUAL, "=", Nil, lex_state.line)
+          in
+          lox_lexer (lex_state, lox_token :: tokens_acc)
+      | '<' ->
+          let lox_token =
+            if can_match (lex_state.program, lex_state.current, '=') then (
+              lex_state.current <- lex_state.current + 1;
+              create_token (LESS_EQUAL, "<=", Nil, lex_state.line))
+            else create_token (LESS, "=", Nil, lex_state.line)
+          in
+          lox_lexer (lex_state, lox_token :: tokens_acc)
+      | '>' ->
+          let lox_token =
+            if can_match (lex_state.program, lex_state.current, '=') then (
+              lex_state.current <- lex_state.current + 1;
+              create_token (GREATER_EQUAL, ">=", Nil, lex_state.line))
+            else create_token (GREATER, ">", Nil, lex_state.line)
+          in
+          lox_lexer (lex_state, lox_token :: tokens_acc)
+      | '/' ->
+          if can_match (lex_state.program, lex_state.current, '/') then (
+            lex_state.current <-
+              find_end_of_comment (lex_state.program, lex_state.current);
+            lox_lexer (lex_state, tokens_acc))
+          else
+            lox_lexer
+              ( lex_state,
+                create_token (SLASH, "/", Nil, lex_state.line) :: tokens_acc )
+      | ' ' -> lox_lexer (lex_state, tokens_acc)
+      | '\r' -> lox_lexer (lex_state, tokens_acc)
+      | '\t' -> lox_lexer (lex_state, tokens_acc)
+      | '\n' ->
+          lex_state.line <- lex_state.line + 1;
+          lox_lexer (lex_state, tokens_acc)
       | _ ->
           lex_state.well_formed <- false;
           error
