@@ -1,3 +1,5 @@
+module StringMap = Map.Make (String)
+
 type token_type =
   | LEFT_PAREN
   | RIGHT_PAREN
@@ -52,12 +54,15 @@ type token = {
   line : int;
 }
 
+let create_token (variant, lexeme, literal, line) =
+  { variant; lexeme; literal; line }
+
 let token_type_to_string lox_token_type =
   match lox_token_type with
-  | LEFT_PAREN -> "LEFT PAREN"
-  | RIGHT_PAREN -> "RIGHT PAREN"
-  | LEFT_BRACE -> "LEFT BRACE"
-  | RIGHT_BRACE -> "RIGHT BRACE"
+  | LEFT_PAREN -> "LEFT_PAREN"
+  | RIGHT_PAREN -> "RIGHT_PAREN"
+  | LEFT_BRACE -> "LEFT_BRACE"
+  | RIGHT_BRACE -> "RIGHT_BRACE"
   | COMMA -> "COMMA"
   | DOT -> "DOT"
   | MINUS -> "MINUS"
@@ -67,13 +72,13 @@ let token_type_to_string lox_token_type =
   | STAR -> "STAR"
   (*One or two character tokens*)
   | BANG -> "BANG"
-  | BANG_EQUAL -> "BANG EQUAL"
+  | BANG_EQUAL -> "BANG_EQUAL"
   | EQUAL -> "EQUAL"
-  | EQUAL_EQUAL -> "EQUAL EQUAL"
+  | EQUAL_EQUAL -> "EQUAL_EQUAL"
   | GREATER -> "GREATER"
-  | GREATER_EQUAL -> "GREATER EQUAL"
+  | GREATER_EQUAL -> "GREATER_EQUAL"
   | LESS -> "LESS"
-  | LESS_EQUAL -> "LESS EQUAL"
+  | LESS_EQUAL -> "LESS_EQUAL"
   (*Literals*)
   | IDENTIFIER -> "IDENTIFIER"
   | STRING -> "STRING"
@@ -113,6 +118,127 @@ let token_to_string lox_token =
 
 (*Can probably define a module here*)
 
+module Tokenizer = struct
+  let reserved_pairs =
+    [
+      ("and", AND);
+      ("class", CLASS);
+      ("else", ELSE);
+      ("false", FALSE);
+      ("for", FOR);
+      ("fun", FUN);
+      ("if", IF);
+      ("nil", NIL);
+      ("or", OR);
+      ("print", PRINT);
+      ("return", RETURN);
+      ("super", SUPER);
+      ("this", THIS);
+      ("true", TRUE);
+      ("var", VAR);
+      ("while", WHILE);
+    ]
+
+  let reserved_keywords = StringMap.of_list reserved_pairs
+
+  type lexed_program = Success of token list | Malformed
+
+  type state = {
+    mutable start : int;
+    mutable current : int;
+    mutable line : int;
+    program : string;
+    mutable well_formed : bool;
+  }
+
+  let report (line, where, message) =
+    prerr_endline ("line " ^ line ^ " Error " ^ where ^ ": " ^ message)
+
+  let error (line, message) = report (line, "", message)
+
+  let rec lox_lexer (lex_state, tokens_acc) =
+    if lex_state.current >= String.length lex_state.program then
+      if lex_state.well_formed then
+        ( List.rev (create_token (EOF, "", Nil, lex_state.line) :: tokens_acc),
+          true )
+      else ([], false)
+    else
+      let c = String.get lex_state.program lex_state.current in
+      lex_state.current <- lex_state.current + 1;
+      match c with
+      | '(' ->
+          lox_lexer
+            ( lex_state,
+              create_token (LEFT_PAREN, "(", Nil, lex_state.line) :: tokens_acc
+            )
+      | ')' ->
+          lox_lexer
+            ( lex_state,
+              create_token (RIGHT_PAREN, ")", Nil, lex_state.line) :: tokens_acc
+            )
+      | '{' ->
+          lox_lexer
+            ( lex_state,
+              create_token (LEFT_BRACE, "{", Nil, lex_state.line) :: tokens_acc
+            )
+      | '}' ->
+          lox_lexer
+            ( lex_state,
+              create_token (RIGHT_BRACE, "}", Nil, lex_state.line) :: tokens_acc
+            )
+      | ',' ->
+          lox_lexer
+            ( lex_state,
+              create_token (COMMA, ",", Nil, lex_state.line) :: tokens_acc )
+      | '.' ->
+          lox_lexer
+            ( lex_state,
+              create_token (DOT, ".", Nil, lex_state.line) :: tokens_acc )
+      | '-' ->
+          lox_lexer
+            ( lex_state,
+              create_token (MINUS, "-", Nil, lex_state.line) :: tokens_acc )
+      | '+' ->
+          lox_lexer
+            ( lex_state,
+              create_token (PLUS, "+", Nil, lex_state.line) :: tokens_acc )
+      | ';' ->
+          lox_lexer
+            ( lex_state,
+              create_token (SEMICOLON, ";", Nil, lex_state.line) :: tokens_acc
+            )
+      | '*' ->
+          lox_lexer
+            ( lex_state,
+              create_token (STAR, "*", Nil, lex_state.line) :: tokens_acc )
+      | _ ->
+          lex_state.well_formed <- false;
+          error (Int.to_string lex_state.line, "Unexpected Character");
+          lox_lexer (lex_state, [])
+
+  let tokenize file_contents =
+    let lex_state =
+      {
+        start = 0;
+        current = 0;
+        line = 1;
+        program = file_contents;
+        well_formed = true;
+      }
+    in
+    let lexed_tokens, is_well_formed = lox_lexer (lex_state, []) in
+    if is_well_formed then Success lexed_tokens else Malformed
+
+  let rec print_lexed_tokens token_list =
+    match token_list with
+    | [] -> ()
+    | t :: ts ->
+        print_string (token_to_string t);
+        print_newline ();
+        print_lexed_tokens ts
+end
+
+(*Might want to later make the repl also a module*)
 let rec run_repl () =
   Printf.printf ">";
   let line = read_line () in
@@ -152,7 +278,12 @@ let () =
   (*Assumption that command is tokenize at this point*)
   if String.length file_contents > 0 then
     (* Implement & use your scanner here *)
-    failwith "Scanner not implemented"
+    let lexed_tokens = Tokenizer.tokenize file_contents in
+    match lexed_tokens with
+    | Success token_list -> Tokenizer.print_lexed_tokens token_list
+    | Malformed -> ()
+    (* Tokenizer.print_lexed_tokens lexed_tokens;
+    failwith "Scanner not implemented" *)
   else
     (* TODO: Uncomment the code below to pass the first stage *)
     print_endline "EOF  null";
