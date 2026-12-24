@@ -246,7 +246,7 @@ module Tokenizer = struct
             if can_match (lex_state.program, lex_state.current, '=') then (
               lex_state.current <- lex_state.current + 1;
               create_token (LESS_EQUAL, "<=", Nil, lex_state.line))
-            else create_token (LESS, "=", Nil, lex_state.line)
+            else create_token (LESS, "<", Nil, lex_state.line)
           in
           lox_lexer (lex_state, lox_token :: tokens_acc)
       | '>' ->
