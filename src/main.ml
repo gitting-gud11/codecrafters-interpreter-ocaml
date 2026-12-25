@@ -181,6 +181,43 @@ module Tokenizer = struct
     in
     scan_string_literal_helper (program, line, init_position)
 
+  (*Might want to update this to account for potential overflow exception*)
+  (* let scan_number_literal (program,init_position) =
+    let start_position=init_position in
+    let construct_literal (terminal_pos,is_decimal)=
+      let encoding=String.sub program start_position
+
+    let rec scan_literal_helper(pos,is_decimal) *)
+  (* let construct_literal *)
+  (* let construct_enc
+    let rec scan_number_literal_helper(pm,pos,is_decimal) = *)
+  (* if pos >= String.length pm *)
+
+  (* pos >=String.length pm || not (Char.Ascii.is_digit (String.get pm pos)) then
+          (
+            let encoding=String.sub pm start_position (pos-start_position) in
+            if is_decimal then (Some(encoding,Decimal (Float.of_string encoding)),pos)
+            else (Some(encoding,Integer (int_of_string encoding)),pos)
+          )
+      else
+        match *)
+
+  let is_identifier_start c =
+    Char.Ascii.is_lower c || Char.Ascii.is_upper c || c = '_'
+
+  let is_identifier_character c = Char.Ascii.is_alphanum c || c = '_'
+
+  let scan_identifier (program, init_position) =
+    let start_position = init_position in
+    let rec scan_identifier_helper (pm, pos) =
+      if
+        pos >= String.length pm
+        || not (is_identifier_character (String.get pm pos))
+      then (String.sub pm start_position (pos - start_position), pos)
+      else scan_identifier_helper (pm, pos + 1)
+    in
+    scan_identifier_helper (program, init_position)
+
   (*Goal is to ensure referential transparency*)
   let rec lox_lexer (lex_state, tokens_acc) =
     lex_state.start <- lex_state.current;
@@ -310,11 +347,27 @@ module Tokenizer = struct
               error (Int.to_string next_line, "Unterminated string.");
               lox_lexer (lex_state, tokens_acc))
       | _ ->
-          lex_state.well_formed <- false;
-          error
-            ( Int.to_string lex_state.line,
-              "Unexpected character: " ^ String.of_char c );
-          lox_lexer (lex_state, tokens_acc)
+          if Char.Ascii.is_digit c then
+            (* let number_literal_opt,next_position=scan_number_literal(lex_state.program,lex_state.current) in *)
+            raise (Failure "TODO")
+          else if is_identifier_start c then (
+            let word, next_position =
+              scan_identifier (lex_state.program, lex_state.current)
+            in
+            lex_state.current <- next_position;
+            let lox_token =
+              match StringMap.find_opt word reserved_keywords with
+              | Some keyword_type ->
+                  create_token (keyword_type, word, Nil, lex_state.line)
+              | None -> create_token (IDENTIFIER, word, Nil, lex_state.line)
+            in
+            lox_lexer (lex_state, lox_token :: tokens_acc))
+          else (
+            lex_state.well_formed <- false;
+            error
+              ( Int.to_string lex_state.line,
+                "Unexpected character: " ^ String.of_char c );
+            lox_lexer (lex_state, tokens_acc))
 
   let tokenize file_contents =
     let lex_state =
