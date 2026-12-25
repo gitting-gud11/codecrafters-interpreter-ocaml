@@ -105,6 +105,16 @@ let token_type_to_string lox_token_type =
 let number_to_string num =
   match num with Integer i -> string_of_int i | Decimal d -> string_of_float d
 
+(*Modified format to satisfy codecrafters output*)
+let number_to_string num =
+  match num with
+  | Integer i -> string_of_int i ^ ".0"
+  | Decimal d ->
+      let float_str = string_of_float d in
+      if String.get float_str (String.length float_str - 1) = '.' then
+        float_str ^ "0"
+      else float_str
+
 let literal_to_string lox_literal =
   match lox_literal with
   | String s -> s
@@ -167,56 +177,62 @@ module Tokenizer = struct
     else find_end_of_comment (program, index + 1)
 
   let scan_string_literal (program, line, init_position) =
-    let start_position = init_position in
-    let rec scan_string_literal_helper (pm, l, pos) =
-      if pos >= String.length pm then (None, l, pos)
+    let rec scan_string_literal_helper (l, pos) =
+      if pos >= String.length program then (None, l, pos)
       else
-        match String.get pm pos with
+        match String.get program pos with
         | '"' ->
-            ( Some (String.sub pm start_position (pos - start_position)),
+            ( Some (String.sub program init_position (pos - init_position)),
               l,
               pos + 1 )
-        | '\n' -> scan_string_literal_helper (pm, l + 1, pos + 1)
-        | _ -> scan_string_literal_helper (pm, l, pos + 1)
+        | '\n' -> scan_string_literal_helper (l + 1, pos + 1)
+        | _ -> scan_string_literal_helper (l, pos + 1)
     in
-    scan_string_literal_helper (program, line, init_position)
+    scan_string_literal_helper (line, init_position)
 
   (*Might want to update this to account for potential overflow exception*)
-  (* let scan_number_literal (program,init_position) =
-    let start_position=init_position in
-    let construct_literal (terminal_pos,is_decimal)=
-      let encoding=String.sub program start_position
-
-    let rec scan_literal_helper(pos,is_decimal) *)
-  (* let construct_literal *)
-  (* let construct_enc
-    let rec scan_number_literal_helper(pm,pos,is_decimal) = *)
-  (* if pos >= String.length pm *)
-
-  (* pos >=String.length pm || not (Char.Ascii.is_digit (String.get pm pos)) then
-          (
-            let encoding=String.sub pm start_position (pos-start_position) in
-            if is_decimal then (Some(encoding,Decimal (Float.of_string encoding)),pos)
-            else (Some(encoding,Integer (int_of_string encoding)),pos)
-          )
+  let scan_number_literal (program, position_after_first_digit) =
+    let construct_literal (terminal_pos, is_decimal) =
+      let encoding =
+        String.sub program
+          (position_after_first_digit - 1)
+          (terminal_pos + 1 - position_after_first_digit)
+      in
+      if is_decimal then
+        (Some (encoding, Decimal (Float.of_string encoding)), terminal_pos)
+      else (Some (encoding, Integer (int_of_string encoding)), terminal_pos)
+    in
+    let rec scan_number_literal_helper (pos, is_decimal) =
+      if pos >= String.length program then construct_literal (pos, is_decimal)
       else
-        match *)
+        match (String.get program pos, is_decimal) with
+        | '.', true -> (None, pos)
+        | '.', false -> scan_number_literal_helper (pos + 1, true)
+        | c, _ ->
+            if Char.Ascii.is_digit c then
+              scan_number_literal_helper (pos + 1, is_decimal)
+            else construct_literal (pos, is_decimal)
+    in
+    scan_number_literal_helper (position_after_first_digit, false)
 
   let is_identifier_start c =
     Char.Ascii.is_lower c || Char.Ascii.is_upper c || c = '_'
 
   let is_identifier_character c = Char.Ascii.is_alphanum c || c = '_'
 
-  let scan_identifier (program, init_position) =
-    let start_position = init_position in
-    let rec scan_identifier_helper (pm, pos) =
+  let scan_identifier (program, position_after_first_character) =
+    let rec scan_identifier_helper pos =
       if
-        pos >= String.length pm
-        || not (is_identifier_character (String.get pm pos))
-      then (String.sub pm start_position (pos - start_position), pos)
-      else scan_identifier_helper (pm, pos + 1)
+        pos >= String.length program
+        || not (is_identifier_character (String.get program pos))
+      then
+        ( String.sub program
+            (position_after_first_character - 1)
+            (pos + 1 - position_after_first_character),
+          pos )
+      else scan_identifier_helper (pos + 1)
     in
-    scan_identifier_helper (program, init_position)
+    scan_identifier_helper position_after_first_character
 
   (*Goal is to ensure referential transparency*)
   let rec lox_lexer (lex_state, tokens_acc) =
@@ -347,9 +363,24 @@ module Tokenizer = struct
               error (Int.to_string next_line, "Unterminated string.");
               lox_lexer (lex_state, tokens_acc))
       | _ ->
-          if Char.Ascii.is_digit c then
-            (* let number_literal_opt,next_position=scan_number_literal(lex_state.program,lex_state.current) in *)
-            raise (Failure "TODO")
+          if Char.Ascii.is_digit c then (
+            let number_literal_opt, next_position =
+              scan_number_literal (lex_state.program, lex_state.current)
+            in
+            lex_state.current <- next_position;
+            match number_literal_opt with
+            | Some (number_str, number_literal) ->
+                lox_lexer
+                  ( lex_state,
+                    create_token
+                      (NUMBER, number_str, Number number_literal, lex_state.line)
+                    :: tokens_acc )
+            | None ->
+                lex_state.well_formed <- false;
+                error
+                  ( Int.to_string lex_state.line,
+                    "Number has multiple decimal points" );
+                lox_lexer (lex_state, tokens_acc))
           else if is_identifier_start c then (
             let word, next_position =
               scan_identifier (lex_state.program, lex_state.current)
