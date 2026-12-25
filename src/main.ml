@@ -143,6 +143,7 @@ module Tokenizer = struct
 
   type lexed_program = { program_tokens : token list; well_formed : bool }
 
+  (*Might be able to get rid of the start field*)
   type state = {
     mutable start : int;
     mutable current : int;
@@ -164,6 +165,21 @@ module Tokenizer = struct
     if index >= String.length program || String.get program index = '\n' then
       index
     else find_end_of_comment (program, index + 1)
+
+  let scan_string_literal (program, line, init_position) =
+    let start_position = init_position in
+    let rec scan_string_literal_helper (pm, l, pos) =
+      if pos >= String.length pm then (None, l, pos)
+      else
+        match String.get pm pos with
+        | '"' ->
+            ( Some (String.sub pm start_position (pos - start_position)),
+              l,
+              pos + 1 )
+        | '\n' -> scan_string_literal_helper (pm, l + 1, pos + 1)
+        | _ -> scan_string_literal_helper (pm, l, pos + 1)
+    in
+    scan_string_literal_helper (program, line, init_position)
 
   (*Goal is to ensure referential transparency*)
   let rec lox_lexer (lex_state, tokens_acc) =
@@ -272,6 +288,27 @@ module Tokenizer = struct
       | '\n' ->
           lex_state.line <- lex_state.line + 1;
           lox_lexer (lex_state, tokens_acc)
+      | '"' -> (
+          let string_literal_opt, next_line, next_position =
+            scan_string_literal
+              (lex_state.program, lex_state.line, lex_state.current)
+          in
+          lex_state.line <- next_line;
+          lex_state.current <- next_position;
+          match string_literal_opt with
+          | Some string_data ->
+              lox_lexer
+                ( lex_state,
+                  create_token
+                    ( STRING,
+                      "\"" ^ string_data ^ "\"",
+                      String string_data,
+                      next_line )
+                  :: tokens_acc )
+          | None ->
+              lex_state.well_formed <- false;
+              error (Int.to_string next_line, "Unterminated string.");
+              lox_lexer (lex_state, tokens_acc))
       | _ ->
           lex_state.well_formed <- false;
           error
