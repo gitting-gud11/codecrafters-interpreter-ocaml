@@ -409,6 +409,7 @@ module Tokenizer = struct
 end
 
 module Parser = struct
+  (*Precedence is baked into the grammar*)
   type lox_expression = equality
 
   and equality =
@@ -423,7 +424,7 @@ module Parser = struct
 
   and term = Plus of factor * factor | Minus of factor * factor
   and factor = Divide of unary * unary | Multiply of unary * unary
-  and unary = Bang of primary | Neg of primary
+  and unary = Bang of unary | Neg of unary | Primary of primary
 
   and primary =
     | Number of number
