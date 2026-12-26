@@ -1,4 +1,5 @@
 module StringMap = Map.Make (String)
+module StringSet = Set.Make (String)
 
 type token_type =
   | LEFT_PAREN
@@ -153,10 +154,8 @@ module Tokenizer = struct
 
   type lexed_program = { program_tokens : token list; well_formed : bool }
 
-  (*Might be able to get rid of the start field*)
   type state = {
-    mutable start : int;
-    mutable current : int;
+    mutable position : int;
     mutable line : int;
     program : string;
     mutable well_formed : bool;
@@ -236,9 +235,8 @@ module Tokenizer = struct
 
   (*Goal is to ensure referential transparency*)
   let rec lox_lexer (lex_state, tokens_acc) =
-    lex_state.start <- lex_state.current;
     (*Position of current lexeme that is being read*)
-    if lex_state.start >= String.length lex_state.program then
+    if lex_state.position >= String.length lex_state.program then
       let tokens_res =
         List.rev (create_token (EOF, "", Nil, lex_state.line) :: tokens_acc)
       in
@@ -246,8 +244,8 @@ module Tokenizer = struct
         { program_tokens = tokens_res; well_formed = true }
       else { program_tokens = tokens_res; well_formed = false }
     else
-      let c = String.get lex_state.program lex_state.current in
-      lex_state.current <- lex_state.current + 1;
+      let c = String.get lex_state.program lex_state.position in
+      lex_state.position <- lex_state.position + 1;
       match c with
       | '(' ->
           lox_lexer
@@ -296,40 +294,40 @@ module Tokenizer = struct
               create_token (STAR, "*", Nil, lex_state.line) :: tokens_acc )
       | '!' ->
           let lox_token =
-            if can_match (lex_state.program, lex_state.current, '=') then (
-              lex_state.current <- lex_state.current + 1;
+            if can_match (lex_state.program, lex_state.position, '=') then (
+              lex_state.position <- lex_state.position + 1;
               create_token (BANG_EQUAL, "!=", Nil, lex_state.line))
             else create_token (BANG, "!", Nil, lex_state.line)
           in
           lox_lexer (lex_state, lox_token :: tokens_acc)
       | '=' ->
           let lox_token =
-            if can_match (lex_state.program, lex_state.current, '=') then (
-              lex_state.current <- lex_state.current + 1;
+            if can_match (lex_state.program, lex_state.position, '=') then (
+              lex_state.position <- lex_state.position + 1;
               create_token (EQUAL_EQUAL, "==", Nil, lex_state.line))
             else create_token (EQUAL, "=", Nil, lex_state.line)
           in
           lox_lexer (lex_state, lox_token :: tokens_acc)
       | '<' ->
           let lox_token =
-            if can_match (lex_state.program, lex_state.current, '=') then (
-              lex_state.current <- lex_state.current + 1;
+            if can_match (lex_state.program, lex_state.position, '=') then (
+              lex_state.position <- lex_state.position + 1;
               create_token (LESS_EQUAL, "<=", Nil, lex_state.line))
             else create_token (LESS, "<", Nil, lex_state.line)
           in
           lox_lexer (lex_state, lox_token :: tokens_acc)
       | '>' ->
           let lox_token =
-            if can_match (lex_state.program, lex_state.current, '=') then (
-              lex_state.current <- lex_state.current + 1;
+            if can_match (lex_state.program, lex_state.position, '=') then (
+              lex_state.position <- lex_state.position + 1;
               create_token (GREATER_EQUAL, ">=", Nil, lex_state.line))
             else create_token (GREATER, ">", Nil, lex_state.line)
           in
           lox_lexer (lex_state, lox_token :: tokens_acc)
       | '/' ->
-          if can_match (lex_state.program, lex_state.current, '/') then (
-            lex_state.current <-
-              find_end_of_comment (lex_state.program, lex_state.current);
+          if can_match (lex_state.program, lex_state.position, '/') then (
+            lex_state.position <-
+              find_end_of_comment (lex_state.program, lex_state.position);
             lox_lexer (lex_state, tokens_acc))
           else
             lox_lexer
@@ -344,10 +342,10 @@ module Tokenizer = struct
       | '"' -> (
           let string_literal_opt, next_line, next_position =
             scan_string_literal
-              (lex_state.program, lex_state.line, lex_state.current)
+              (lex_state.program, lex_state.line, lex_state.position)
           in
           lex_state.line <- next_line;
-          lex_state.current <- next_position;
+          lex_state.position <- next_position;
           match string_literal_opt with
           | Some string_data ->
               lox_lexer
@@ -365,9 +363,9 @@ module Tokenizer = struct
       | _ ->
           if Char.Ascii.is_digit c then (
             let number_literal_opt, next_position =
-              scan_number_literal (lex_state.program, lex_state.current)
+              scan_number_literal (lex_state.program, lex_state.position)
             in
-            lex_state.current <- next_position;
+            lex_state.position <- next_position;
             match number_literal_opt with
             | Some (number_str, number_literal) ->
                 lox_lexer
@@ -383,9 +381,9 @@ module Tokenizer = struct
                 lox_lexer (lex_state, tokens_acc))
           else if is_identifier_start c then (
             let word, next_position =
-              scan_identifier (lex_state.program, lex_state.current)
+              scan_identifier (lex_state.program, lex_state.position)
             in
-            lex_state.current <- next_position;
+            lex_state.position <- next_position;
             let lox_token =
               match StringMap.find_opt word reserved_keywords with
               | Some keyword_type ->
@@ -402,13 +400,7 @@ module Tokenizer = struct
 
   let tokenize file_contents =
     let lex_state =
-      {
-        start = 0;
-        current = 0;
-        line = 1;
-        program = file_contents;
-        well_formed = true;
-      }
+      { position = 0; line = 1; program = file_contents; well_formed = true }
     in
     lox_lexer (lex_state, [])
 
@@ -438,10 +430,11 @@ let () =
     Printf.eprintf "Usage: ./your_program.sh tokenize <filename>\n";
     exit 1);
 
+  let recognized_commands = StringSet.of_list [ "tokenize"; "parse" ] in
   let command = Sys.argv.(1) in
   let filename = Sys.argv.(2) in
 
-  if command <> "tokenize" then (
+  if not (StringSet.mem command recognized_commands) then (
     Printf.eprintf "Unknown command: %s\n" command;
     exit 1);
 
@@ -449,7 +442,6 @@ let () =
 
   (* You can use print statements as follows for debugging, they'll be visible when running tests. *)
   Printf.eprintf "Logs from your program will appear here!\n";
-
   let lexed_file = Tokenizer.tokenize file_contents in
   Tokenizer.print_lexed_tokens lexed_file.program_tokens;
   if lexed_file.well_formed then () else exit 65
