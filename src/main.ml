@@ -1,135 +1,129 @@
 module StringMap = Map.Make (String)
 module StringSet = Set.Make (String)
 
-type token_type =
-  | LEFT_PAREN
-  | RIGHT_PAREN
-  | LEFT_BRACE
-  | RIGHT_BRACE
-  | COMMA
-  | DOT
-  | MINUS
-  | PLUS
-  | SEMICOLON
-  | SLASH
-  | STAR
-  (*One or two character tokens*)
-  | BANG
-  | BANG_EQUAL
-  | EQUAL
-  | EQUAL_EQUAL
-  | GREATER
-  | GREATER_EQUAL
-  | LESS
-  | LESS_EQUAL
-  (*Literals*)
-  | IDENTIFIER
-  | STRING
-  | NUMBER
-  (*Keywords*)
-  | AND
-  | CLASS
-  | ELSE
-  | FALSE
-  | FUN
-  | FOR
-  | IF
-  | NIL
-  | OR
-  | PRINT
-  | RETURN
-  | SUPER
-  | THIS
-  | TRUE
-  | VAR
-  | WHILE
-  | EOF
-
-type number = Integer of int | Decimal of float
-type literal = String of string | Number of number | Nil
-
-type token = {
-  variant : token_type;
-  lexeme : string;
-  literal : literal;
-  line : int;
-}
-
-let create_token (variant, lexeme, literal, line) =
-  { variant; lexeme; literal; line }
-
-let token_type_to_string lox_token_type =
-  match lox_token_type with
-  | LEFT_PAREN -> "LEFT_PAREN"
-  | RIGHT_PAREN -> "RIGHT_PAREN"
-  | LEFT_BRACE -> "LEFT_BRACE"
-  | RIGHT_BRACE -> "RIGHT_BRACE"
-  | COMMA -> "COMMA"
-  | DOT -> "DOT"
-  | MINUS -> "MINUS"
-  | PLUS -> "PLUS"
-  | SEMICOLON -> "SEMICOLON"
-  | SLASH -> "SLASH"
-  | STAR -> "STAR"
-  (*One or two character tokens*)
-  | BANG -> "BANG"
-  | BANG_EQUAL -> "BANG_EQUAL"
-  | EQUAL -> "EQUAL"
-  | EQUAL_EQUAL -> "EQUAL_EQUAL"
-  | GREATER -> "GREATER"
-  | GREATER_EQUAL -> "GREATER_EQUAL"
-  | LESS -> "LESS"
-  | LESS_EQUAL -> "LESS_EQUAL"
-  (*Literals*)
-  | IDENTIFIER -> "IDENTIFIER"
-  | STRING -> "STRING"
-  | NUMBER -> "NUMBER"
-  (*Keywords*)
-  | AND -> "AND"
-  | CLASS -> "CLASS"
-  | ELSE -> "ELSE"
-  | FALSE -> "FALSE"
-  | FUN -> "FUN"
-  | FOR -> "FOR"
-  | IF -> "IF"
-  | NIL -> "NIL"
-  | OR -> "OR"
-  | PRINT -> "PRINT"
-  | RETURN -> "RETURN"
-  | SUPER -> "SUPER"
-  | THIS -> "THIS"
-  | TRUE -> "TRUE"
-  | VAR -> "VAR"
-  | WHILE -> "WHILE"
-  | EOF -> "EOF"
-
-let number_to_string num =
-  match num with Integer i -> string_of_int i | Decimal d -> string_of_float d
-
-(*Modified format to satisfy codecrafters output*)
-let number_to_string num =
-  match num with
-  | Integer i -> string_of_int i ^ ".0"
-  | Decimal d ->
-      let float_str = string_of_float d in
-      if String.get float_str (String.length float_str - 1) = '.' then
-        float_str ^ "0"
-      else float_str
-
-let literal_to_string lox_literal =
-  match lox_literal with
-  | String s -> s
-  | Number n -> number_to_string n
-  | Nil -> "null"
-
-let token_to_string lox_token =
-  token_type_to_string lox_token.variant
-  ^ " " ^ lox_token.lexeme ^ " "
-  ^ literal_to_string lox_token.literal
-
-(*Can probably define a module here*)
-
 module Tokenizer = struct
+  type token_type =
+    | LEFT_PAREN
+    | RIGHT_PAREN
+    | LEFT_BRACE
+    | RIGHT_BRACE
+    | COMMA
+    | DOT
+    | MINUS
+    | PLUS
+    | SEMICOLON
+    | SLASH
+    | STAR
+    (*One or two character tokens*)
+    | BANG
+    | BANG_EQUAL
+    | EQUAL
+    | EQUAL_EQUAL
+    | GREATER
+    | GREATER_EQUAL
+    | LESS
+    | LESS_EQUAL
+    (*Literals*)
+    | IDENTIFIER
+    | STRING
+    | NUMBER
+    (*Keywords*)
+    | AND
+    | CLASS
+    | ELSE
+    | FALSE
+    | FUN
+    | FOR
+    | IF
+    | NIL
+    | OR
+    | PRINT
+    | RETURN
+    | SUPER
+    | THIS
+    | TRUE
+    | VAR
+    | WHILE
+    | EOF
+
+  type number = Integer of int | Decimal of float
+  type literal = String of string | Number of number | Nil
+
+  type token = {
+    variant : token_type;
+    lexeme : string;
+    literal : literal;
+    line : int;
+  }
+
+  let create_token (variant, lexeme, literal, line) =
+    { variant; lexeme; literal; line }
+
+  let token_type_to_string lox_token_type =
+    match lox_token_type with
+    | LEFT_PAREN -> "LEFT_PAREN"
+    | RIGHT_PAREN -> "RIGHT_PAREN"
+    | LEFT_BRACE -> "LEFT_BRACE"
+    | RIGHT_BRACE -> "RIGHT_BRACE"
+    | COMMA -> "COMMA"
+    | DOT -> "DOT"
+    | MINUS -> "MINUS"
+    | PLUS -> "PLUS"
+    | SEMICOLON -> "SEMICOLON"
+    | SLASH -> "SLASH"
+    | STAR -> "STAR"
+    (*One or two character tokens*)
+    | BANG -> "BANG"
+    | BANG_EQUAL -> "BANG_EQUAL"
+    | EQUAL -> "EQUAL"
+    | EQUAL_EQUAL -> "EQUAL_EQUAL"
+    | GREATER -> "GREATER"
+    | GREATER_EQUAL -> "GREATER_EQUAL"
+    | LESS -> "LESS"
+    | LESS_EQUAL -> "LESS_EQUAL"
+    (*Literals*)
+    | IDENTIFIER -> "IDENTIFIER"
+    | STRING -> "STRING"
+    | NUMBER -> "NUMBER"
+    (*Keywords*)
+    | AND -> "AND"
+    | CLASS -> "CLASS"
+    | ELSE -> "ELSE"
+    | FALSE -> "FALSE"
+    | FUN -> "FUN"
+    | FOR -> "FOR"
+    | IF -> "IF"
+    | NIL -> "NIL"
+    | OR -> "OR"
+    | PRINT -> "PRINT"
+    | RETURN -> "RETURN"
+    | SUPER -> "SUPER"
+    | THIS -> "THIS"
+    | TRUE -> "TRUE"
+    | VAR -> "VAR"
+    | WHILE -> "WHILE"
+    | EOF -> "EOF"
+
+  let number_to_string num =
+    match num with
+    | Integer i -> string_of_int i ^ ".0"
+    | Decimal d ->
+        let float_str = string_of_float d in
+        if String.get float_str (String.length float_str - 1) = '.' then
+          float_str ^ "0"
+        else float_str
+
+  let literal_to_string lox_literal =
+    match lox_literal with
+    | String s -> s
+    | Number n -> number_to_string n
+    | Nil -> "null"
+
+  let token_to_string lox_token =
+    token_type_to_string lox_token.variant
+    ^ " " ^ lox_token.lexeme ^ " "
+    ^ literal_to_string lox_token.literal
+
   let reserved_pairs =
     [
       ("and", AND);
@@ -411,6 +405,32 @@ module Tokenizer = struct
         print_string (token_to_string t);
         print_newline ();
         print_lexed_tokens ts
+end
+
+module Parser = struct
+  type lox_expression = equality
+
+  and equality =
+    | Equal of comparison * comparison
+    | Not_Equal of comparison * comparison
+
+  and comparison =
+    | Greater of term * term
+    | Greater_Equal of term * term
+    | Less of term * term
+    | Less_Equal of term * term
+
+  and term = Plus of factor * factor | Minus of factor * factor
+  and factor = Divide of unary * unary | Multiply of unary * unary
+  and unary = Bang of primary | Neg of primary
+
+  and primary =
+    | Number
+    | String
+    | True
+    | False
+    | Nil
+    | Grouping of lox_expression
 end
 
 (*Might want to later make the repl also a module*)
