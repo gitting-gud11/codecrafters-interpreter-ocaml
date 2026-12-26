@@ -1,6 +1,17 @@
 module StringMap = Map.Make (String)
 module StringSet = Set.Make (String)
 
+type number = Integer of int | Decimal of float
+
+let number_to_string num =
+  match num with
+  | Integer i -> string_of_int i ^ ".0"
+  | Decimal d ->
+      let float_str = string_of_float d in
+      if String.get float_str (String.length float_str - 1) = '.' then
+        float_str ^ "0"
+      else float_str
+
 module Tokenizer = struct
   type token_type =
     | LEFT_PAREN
@@ -46,7 +57,6 @@ module Tokenizer = struct
     | WHILE
     | EOF
 
-  type number = Integer of int | Decimal of float
   type literal = String of string | Number of number | Nil
 
   type token = {
@@ -103,15 +113,6 @@ module Tokenizer = struct
     | VAR -> "VAR"
     | WHILE -> "WHILE"
     | EOF -> "EOF"
-
-  let number_to_string num =
-    match num with
-    | Integer i -> string_of_int i ^ ".0"
-    | Decimal d ->
-        let float_str = string_of_float d in
-        if String.get float_str (String.length float_str - 1) = '.' then
-          float_str ^ "0"
-        else float_str
 
   let literal_to_string lox_literal =
     match lox_literal with
@@ -425,8 +426,8 @@ module Parser = struct
   and unary = Bang of primary | Neg of primary
 
   and primary =
-    | Number
-    | String
+    | Number of number
+    | String of string
     | True
     | False
     | Nil
