@@ -2,6 +2,7 @@ module StringMap = Map.Make (String)
 module StringSet = Set.Make (String)
 
 type number = Integer of int | Decimal of float
+type literal = String of string | Number of number | Nil
 
 let number_to_string num =
   match num with
@@ -56,8 +57,6 @@ module Tokenizer = struct
     | VAR
     | WHILE
     | EOF
-
-  type literal = String of string | Number of number | Nil
 
   type token = {
     variant : token_type;
@@ -409,22 +408,35 @@ module Tokenizer = struct
 end
 
 module Parser = struct
+  type state = {
+    program_tokens : Tokenizer.token array;
+    mutable position : int;
+    mutable well_formed : bool;
+  }
+
   (*Precedence is baked into the grammar*)
   type lox_expression = equality
 
   and equality =
-    | Equal of comparison * comparison
-    | Not_Equal of comparison * comparison
+    | Equal of equality * comparison
+    | Not_Equal of equality * comparison
+    | Comparsion of comparison
 
   and comparison =
-    | Greater of term * term
-    | Greater_Equal of term * term
-    | Less of term * term
-    | Less_Equal of term * term
+    | Greater of comparison * term
+    | Greater_Equal of comparison * term
+    | Less of comparison * term
+    | Less_Equal of comparison * term
+    | Term of term
 
-  and term = Plus of factor * factor | Minus of factor * factor
-  and factor = Divide of unary * unary | Multiply of unary * unary
-  and unary = Bang of unary | Neg of unary | Primary of primary
+  and term = Plus of term * factor | Minus of term * factor | Factor of factor
+
+  and factor =
+    | Divide of factor * unary
+    | Multiply of factor * unary
+    | Unary of unary
+
+  and unary = Bang of unary | Negative of unary | Primary of primary
 
   and primary =
     | Number of number
@@ -433,6 +445,204 @@ module Parser = struct
     | False
     | Nil
     | Grouping of lox_expression
+
+  let get_equality_operator (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.EQUAL_EQUAL -> Some Tokenizer.EQUAL_EQUAL
+    | Tokenizer.BANG_EQUAL -> Some Tokenizer.BANG_EQUAL
+    | _ -> None
+
+  let get_comparison_operator (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.GREATER -> Some Tokenizer.GREATER
+    | Tokenizer.GREATER_EQUAL -> Some Tokenizer.GREATER_EQUAL
+    | Tokenizer.LESS -> Some Tokenizer.LESS
+    | Tokenizer.LESS_EQUAL -> Some Tokenizer.LESS_EQUAL
+    | _ -> None
+
+  let get_term_operator (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.MINUS -> Some Tokenizer.MINUS
+    | Tokenizer.PLUS -> Some Tokenizer.PLUS
+    | _ -> None
+
+  let get_factor_operator (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.SLASH -> Some Tokenizer.SLASH
+    | Tokenizer.STAR -> Some Tokenizer.STAR
+    | _ -> None
+
+  let get_unary_operator (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.BANG -> Some Tokenizer.BANG
+    | Tokenizer.MINUS -> Some Tokenizer.MINUS
+    | _ -> None
+
+  let rec parse_lox_expression parse_state =
+    let rec parse_lox_expression_trev (parse_state, tree_acc) =
+      let current_operator_variant =
+        get_equality_operator (parse_state.program_tokens, parse_state.position)
+      in
+      match current_operator_variant with
+      | Some equality_operator -> (
+          parse_state.position <- parse_state.position + 1;
+          let right = parse_comparison_expression parse_state in
+          match equality_operator with
+          | Tokenizer.EQUAL_EQUAL ->
+              parse_lox_expression_trev (parse_state, Equal (tree_acc, right))
+          | Tokenizer.BANG_EQUAL ->
+              parse_lox_expression_trev
+                (parse_state, Not_Equal (tree_acc, right))
+          | _ -> assert false)
+      | None -> tree_acc
+    in
+    let comp = parse_comparison_expression parse_state in
+    parse_lox_expression_trev (parse_state, Comparsion comp)
+
+  and parse_comparison_expression parse_state =
+    let rec parse_comparsion_expression_trev (parse_state, tree_acc) =
+      let current_operator_variant =
+        get_comparison_operator
+          (parse_state.program_tokens, parse_state.position)
+      in
+      match current_operator_variant with
+      | Some comparsion_operator -> (
+          parse_state.position <- parse_state.position + 1;
+          let right = parse_term_expression parse_state in
+          match comparsion_operator with
+          | Tokenizer.GREATER ->
+              parse_comparsion_expression_trev
+                (parse_state, Greater (tree_acc, right))
+          | Tokenizer.GREATER_EQUAL ->
+              parse_comparsion_expression_trev
+                (parse_state, Greater_Equal (tree_acc, right))
+          | Tokenizer.LESS ->
+              parse_comparsion_expression_trev
+                (parse_state, Less (tree_acc, right))
+          | Tokenizer.LESS_EQUAL ->
+              parse_comparsion_expression_trev
+                (parse_state, Less_Equal (tree_acc, right))
+          | _ -> assert false)
+      | None -> tree_acc
+    in
+    let term = parse_term_expression parse_state in
+    parse_comparsion_expression_trev (parse_state, Term term)
+
+  and parse_term_expression parse_state =
+    let rec parse_term_expression_trev (parse_state, tree_acc) =
+      let current_operator_variant =
+        get_term_operator (parse_state.program_tokens, parse_state.position)
+      in
+      match current_operator_variant with
+      | Some term_operator -> (
+          parse_state.position <- parse_state.position + 1;
+          let right = parse_factor_expression parse_state in
+          match term_operator with
+          | Tokenizer.MINUS ->
+              parse_term_expression_trev (parse_state, Minus (tree_acc, right))
+          | Tokenizer.PLUS ->
+              parse_term_expression_trev (parse_state, Plus (tree_acc, right))
+          | _ -> assert false)
+      | None -> tree_acc
+    in
+    let factor = parse_factor_expression parse_state in
+    parse_term_expression_trev (parse_state, Factor factor)
+
+  and parse_factor_expression parse_state =
+    let rec parse_factor_expression_trev (parse_state, tree_acc) =
+      let current_operator_variant =
+        get_factor_operator (parse_state.program_tokens, parse_state.position)
+      in
+      match current_operator_variant with
+      | Some factor_operator -> (
+          parse_state.position <- parse_state.position + 1;
+          let right = parse_unary_expression parse_state in
+          match factor_operator with
+          | Tokenizer.SLASH ->
+              parse_factor_expression_trev
+                (parse_state, Divide (tree_acc, right))
+          | Tokenizer.STAR ->
+              parse_factor_expression_trev
+                (parse_state, Multiply (tree_acc, right))
+          | _ -> assert false)
+      | None -> tree_acc
+    in
+    let unary = parse_unary_expression parse_state in
+    parse_factor_expression_trev (parse_state, Unary unary)
+
+  and parse_unary_expression parse_state =
+    let rec reconstruct_unary_expression (operator_sequence, unary_exp) =
+      match operator_sequence with
+      | [] -> unary_exp
+      | Tokenizer.BANG :: suffix ->
+          reconstruct_unary_expression (suffix, Bang unary_exp)
+      | Tokenizer.MINUS :: suffix ->
+          reconstruct_unary_expression (suffix, Negative unary_exp)
+      | _ -> assert false
+    in
+    let rec parse_unary_expression_trev (parse_state, unary_stack) =
+      let current_operator_variant =
+        get_unary_operator (parse_state.program_tokens, parse_state.position)
+      in
+      match current_operator_variant with
+      | Some unary_operator -> (
+          parse_state.position <- parse_state.position + 1;
+          match unary_operator with
+          | Tokenizer.BANG ->
+              parse_unary_expression_trev
+                (parse_state, Tokenizer.BANG :: unary_stack)
+          | Tokenizer.MINUS ->
+              parse_unary_expression_trev
+                (parse_state, Tokenizer.MINUS :: unary_stack)
+          | _ -> assert false)
+      | None ->
+          let primary = parse_primary_expression parse_state in
+          reconstruct_unary_expression (unary_stack, Primary primary)
+    in
+    parse_unary_expression_trev (parse_state, [])
+
+  and parse_primary_expression parse_state =
+    let current_token =
+      Array.get parse_state.program_tokens parse_state.position
+    in
+    match current_token.variant with
+    | Tokenizer.FALSE -> False
+    | Tokenizer.TRUE -> True
+    | Tokenizer.NUMBER -> (
+        match current_token.literal with
+        | Number n -> Number n
+        | _ -> assert false)
+    | Tokenizer.STRING -> (
+        match current_token.literal with
+        | String s -> String s
+        | _ -> assert false)
+    | Tokenizer.LEFT_PAREN -> (
+        (*Advance to subsequent token*)
+        parse_state.position <- parse_state.position + 1;
+        let expr = parse_lox_expression parse_state in
+        let next_token =
+          Array.get parse_state.program_tokens parse_state.position
+        in
+        match next_token.variant with
+        | Tokenizer.RIGHT_PAREN ->
+            (*Consume the closing parentheses*)
+            parse_state.position <- parse_state.position + 1;
+            Grouping expr
+        | _ -> raise (Failure "TODO"))
+    | _ -> raise (Failure "TODO")
+
+  let parse program_token_list =
+    parse_lox_expression
+      {
+        program_tokens = Array.of_list program_token_list;
+        position = 0;
+        well_formed = true;
+      }
 end
 
 (*Might want to later make the repl also a module*)
