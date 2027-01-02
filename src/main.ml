@@ -634,6 +634,10 @@ module Parser = struct
     let current_token =
       Array.get parse_state.program_tokens parse_state.position
     in
+    (*Advance to subsequent token for continuation*)
+    parse_state.position <-
+      get_next_token_position (parse_state.program_tokens, parse_state.position);
+
     match current_token.variant with
     | Tokenizer.FALSE -> False
     | Tokenizer.TRUE -> True
@@ -647,10 +651,6 @@ module Parser = struct
         | String s -> String s
         | _ -> assert false)
     | Tokenizer.LEFT_PAREN -> (
-        (*Advance to subsequent token*)
-        parse_state.position <-
-          get_next_token_position
-            (parse_state.program_tokens, parse_state.position);
         let expr = parse_lox_expression parse_state in
         let next_token =
           Array.get parse_state.program_tokens parse_state.position
