@@ -671,11 +671,13 @@ module Parser = struct
     | Equal (left, right) ->
         "(== "
         ^ serialize_lox_expression left
+        ^ " "
         ^ serialize_comparsion_expression right
         ^ ")"
     | Not_Equal (left, right) ->
         "(!= "
         ^ serialize_lox_expression left
+        ^ " "
         ^ serialize_comparsion_expression right
         ^ ")"
     | Comparsion comp -> serialize_comparsion_expression comp
@@ -685,21 +687,25 @@ module Parser = struct
     | Greater (left, right) ->
         "(> "
         ^ serialize_comparsion_expression left
+        ^ " "
         ^ serialize_term_expression right
         ^ ")"
     | Greater_Equal (left, right) ->
         "(>= "
         ^ serialize_comparsion_expression left
+        ^ " "
         ^ serialize_term_expression right
         ^ ")"
     | Less (left, right) ->
         "(< "
         ^ serialize_comparsion_expression left
+        ^ " "
         ^ serialize_term_expression right
         ^ ")"
     | Less_Equal (left, right) ->
         "(<= "
         ^ serialize_comparsion_expression left
+        ^ " "
         ^ serialize_term_expression right
         ^ ")"
     | Term term -> serialize_term_expression term
@@ -709,11 +715,13 @@ module Parser = struct
     | Plus (left, right) ->
         "(+ "
         ^ serialize_term_expression left
+        ^ " "
         ^ serialize_factor_expression right
         ^ ")"
     | Minus (left, right) ->
         "(- "
         ^ serialize_term_expression left
+        ^ " "
         ^ serialize_factor_expression right
         ^ ")"
     | Factor factor -> serialize_factor_expression factor
@@ -723,11 +731,13 @@ module Parser = struct
     | Divide (left, right) ->
         "(/ "
         ^ serialize_factor_expression left
+        ^ " "
         ^ serialize_unary_expression right
         ^ ")"
     | Multiply (left, right) ->
         "(* "
         ^ serialize_factor_expression left
+        ^ " "
         ^ serialize_unary_expression right
         ^ ")"
     | Unary unary -> serialize_unary_expression unary
