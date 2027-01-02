@@ -1,0 +1,3 @@
+Tail Recursive Serialization:
+Not too important, but could maintain an explicit stack accumulator or use continuation passing style
+to make the serialization of lox expressions in the Parser module tail recursive
