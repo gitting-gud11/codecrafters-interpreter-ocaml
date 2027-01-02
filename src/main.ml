@@ -13,6 +13,9 @@ let number_to_string num =
         float_str ^ "0"
       else float_str
 
+let report (line, where, message) =
+  prerr_endline ("[line " ^ line ^ "] Error" ^ where ^ ": " ^ message)
+
 module Tokenizer = struct
   type token_type =
     | LEFT_PAREN
@@ -154,9 +157,6 @@ module Tokenizer = struct
     program : string;
     mutable well_formed : bool;
   }
-
-  let report (line, where, message) =
-    prerr_endline ("[line " ^ line ^ "] Error" ^ where ^ ": " ^ message)
 
   let error (line, message) = report (line, "", message)
 
@@ -419,6 +419,9 @@ module Parser = struct
     mutable well_formed : bool;
   }
 
+  exception Unclosed_Parentheses
+  exception Unexpected_Word
+
   (*Precedence is baked into the grammar*)
   type lox_expression = equality
 
@@ -452,6 +455,12 @@ module Parser = struct
     | Grouping of lox_expression
 
   type ast = Tree of lox_expression | Empty | Malformed
+
+  let error (token, message) =
+    match token.Tokenizer.variant with
+    | Tokenizer.EOF -> report (Int.to_string token.line, " at the end", message)
+    | _ ->
+        report (Int.to_string token.line, " at '" ^ token.lexeme ^ "'", message)
 
   let get_equality_operator (tokens_array, token_index) =
     let retrieved_token = Array.get tokens_array token_index in
@@ -662,8 +671,14 @@ module Parser = struct
               get_next_token_position
                 (parse_state.program_tokens, parse_state.position);
             Grouping expr
-        | _ -> raise (Failure "Missing close parens"))
-    | _ -> raise (Failure "TODO")
+        | _ ->
+            parse_state.well_formed <- false;
+            error (current_token, "Expect expression");
+            raise Unclosed_Parentheses)
+    | _ ->
+        parse_state.well_formed <- false;
+        error (current_token, " Unexpected character:" ^ current_token.lexeme);
+        raise Unexpected_Word
 
   (*Serialization constructed in preorder*)
   let rec serialize_lox_expression exp =
@@ -763,14 +778,18 @@ module Parser = struct
     | first_token :: suffix -> (
         match first_token.Tokenizer.variant with
         | Tokenizer.EOF -> Empty
-        | _ ->
-            Tree (*Will need to modify this in the case for handling an error*)
-              (parse_lox_expression
-                 {
-                   program_tokens = Array.of_list program_token_list;
-                   position = 0;
-                   well_formed = true;
-                 }))
+        | _ -> (
+            let parser_state =
+              {
+                program_tokens = Array.of_list program_token_list;
+                position = 0;
+                well_formed = true;
+              }
+            in
+            match parse_lox_expression parser_state with
+            | program_exp -> Tree program_exp
+            | exception Unclosed_Parentheses -> Malformed
+            | exception Unexpected_Word -> Malformed))
 
   let command file_contents =
     let lexed_file = Tokenizer.tokenize file_contents in
