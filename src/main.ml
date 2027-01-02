@@ -405,6 +405,11 @@ module Tokenizer = struct
         print_string (token_to_string t);
         print_newline ();
         print_lexed_tokens ts
+
+  let command file_contents =
+    let lexed_file = tokenize file_contents in
+    print_lexed_tokens lexed_file.program_tokens;
+    if not lexed_file.well_formed then exit 65
 end
 
 module Parser = struct
@@ -446,6 +451,8 @@ module Parser = struct
     | Nil
     | Grouping of lox_expression
 
+  type ast = Tree of lox_expression | Empty | Malformed
+
   let get_equality_operator (tokens_array, token_index) =
     let retrieved_token = Array.get tokens_array token_index in
     match retrieved_token.Tokenizer.variant with
@@ -483,6 +490,12 @@ module Parser = struct
     | Tokenizer.MINUS -> Some Tokenizer.MINUS
     | _ -> None
 
+  let get_next_token_position (tokens_array, token_index) =
+    let retrieved_token = Array.get tokens_array token_index in
+    match retrieved_token.Tokenizer.variant with
+    | Tokenizer.EOF -> token_index
+    | _ -> token_index + 1
+
   let rec parse_lox_expression parse_state =
     let rec parse_lox_expression_trev (parse_state, tree_acc) =
       let current_operator_variant =
@@ -490,7 +503,9 @@ module Parser = struct
       in
       match current_operator_variant with
       | Some equality_operator -> (
-          parse_state.position <- parse_state.position + 1;
+          parse_state.position <-
+            get_next_token_position
+              (parse_state.program_tokens, parse_state.position);
           let right = parse_comparison_expression parse_state in
           match equality_operator with
           | Tokenizer.EQUAL_EQUAL ->
@@ -512,7 +527,9 @@ module Parser = struct
       in
       match current_operator_variant with
       | Some comparsion_operator -> (
-          parse_state.position <- parse_state.position + 1;
+          parse_state.position <-
+            get_next_token_position
+              (parse_state.program_tokens, parse_state.position);
           let right = parse_term_expression parse_state in
           match comparsion_operator with
           | Tokenizer.GREATER ->
@@ -540,7 +557,9 @@ module Parser = struct
       in
       match current_operator_variant with
       | Some term_operator -> (
-          parse_state.position <- parse_state.position + 1;
+          parse_state.position <-
+            get_next_token_position
+              (parse_state.program_tokens, parse_state.position);
           let right = parse_factor_expression parse_state in
           match term_operator with
           | Tokenizer.MINUS ->
@@ -560,7 +579,9 @@ module Parser = struct
       in
       match current_operator_variant with
       | Some factor_operator -> (
-          parse_state.position <- parse_state.position + 1;
+          parse_state.position <-
+            get_next_token_position
+              (parse_state.program_tokens, parse_state.position);
           let right = parse_unary_expression parse_state in
           match factor_operator with
           | Tokenizer.SLASH ->
@@ -591,7 +612,9 @@ module Parser = struct
       in
       match current_operator_variant with
       | Some unary_operator -> (
-          parse_state.position <- parse_state.position + 1;
+          parse_state.position <-
+            get_next_token_position
+              (parse_state.program_tokens, parse_state.position);
           match unary_operator with
           | Tokenizer.BANG ->
               parse_unary_expression_trev
@@ -607,12 +630,14 @@ module Parser = struct
     parse_unary_expression_trev (parse_state, [])
 
   and parse_primary_expression parse_state =
+    (*if not then have an error else*)
     let current_token =
       Array.get parse_state.program_tokens parse_state.position
     in
     match current_token.variant with
     | Tokenizer.FALSE -> False
     | Tokenizer.TRUE -> True
+    | Tokenizer.NIL -> Nil
     | Tokenizer.NUMBER -> (
         match current_token.literal with
         | Number n -> Number n
@@ -623,7 +648,9 @@ module Parser = struct
         | _ -> assert false)
     | Tokenizer.LEFT_PAREN -> (
         (*Advance to subsequent token*)
-        parse_state.position <- parse_state.position + 1;
+        parse_state.position <-
+          get_next_token_position
+            (parse_state.program_tokens, parse_state.position);
         let expr = parse_lox_expression parse_state in
         let next_token =
           Array.get parse_state.program_tokens parse_state.position
@@ -631,18 +658,119 @@ module Parser = struct
         match next_token.variant with
         | Tokenizer.RIGHT_PAREN ->
             (*Consume the closing parentheses*)
-            parse_state.position <- parse_state.position + 1;
+            parse_state.position <-
+              get_next_token_position
+                (parse_state.program_tokens, parse_state.position);
             Grouping expr
-        | _ -> raise (Failure "TODO"))
+        | _ -> raise (Failure "Missing close parens"))
     | _ -> raise (Failure "TODO")
 
+  (*Serialization constructed in preorder*)
+  let rec serialize_lox_expression exp =
+    match exp with
+    | Equal (left, right) ->
+        "(== "
+        ^ serialize_lox_expression left
+        ^ serialize_comparsion_expression right
+        ^ ")"
+    | Not_Equal (left, right) ->
+        "(!= "
+        ^ serialize_lox_expression left
+        ^ serialize_comparsion_expression right
+        ^ ")"
+    | Comparsion comp -> serialize_comparsion_expression comp
+
+  and serialize_comparsion_expression exp =
+    match exp with
+    | Greater (left, right) ->
+        "(> "
+        ^ serialize_comparsion_expression left
+        ^ serialize_term_expression right
+        ^ ")"
+    | Greater_Equal (left, right) ->
+        "(>= "
+        ^ serialize_comparsion_expression left
+        ^ serialize_term_expression right
+        ^ ")"
+    | Less (left, right) ->
+        "(< "
+        ^ serialize_comparsion_expression left
+        ^ serialize_term_expression right
+        ^ ")"
+    | Less_Equal (left, right) ->
+        "(<= "
+        ^ serialize_comparsion_expression left
+        ^ serialize_term_expression right
+        ^ ")"
+    | Term term -> serialize_term_expression term
+
+  and serialize_term_expression exp =
+    match exp with
+    | Plus (left, right) ->
+        "(+ "
+        ^ serialize_term_expression left
+        ^ serialize_factor_expression right
+        ^ ")"
+    | Minus (left, right) ->
+        "(- "
+        ^ serialize_term_expression left
+        ^ serialize_factor_expression right
+        ^ ")"
+    | Factor factor -> serialize_factor_expression factor
+
+  and serialize_factor_expression exp =
+    match exp with
+    | Divide (left, right) ->
+        "(/ "
+        ^ serialize_factor_expression left
+        ^ serialize_unary_expression right
+        ^ ")"
+    | Multiply (left, right) ->
+        "(* "
+        ^ serialize_factor_expression left
+        ^ serialize_unary_expression right
+        ^ ")"
+    | Unary unary -> serialize_unary_expression unary
+
+  and serialize_unary_expression exp =
+    match exp with
+    | Bang exp' -> "(! " ^ serialize_unary_expression exp' ^ ")"
+    | Negative exp' -> "(- " ^ serialize_unary_expression exp' ^ ")"
+    | Primary primary -> serialize_primary_expression primary
+
+  and serialize_primary_expression exp =
+    match exp with
+    | Number n -> number_to_string n
+    | String s -> s
+    | False -> "false"
+    | True -> "true"
+    | Nil -> "nil"
+    | Grouping exp' -> "(group " ^ serialize_lox_expression exp' ^ ")"
+
   let parse program_token_list =
-    parse_lox_expression
-      {
-        program_tokens = Array.of_list program_token_list;
-        position = 0;
-        well_formed = true;
-      }
+    match program_token_list with
+    | [] -> Malformed
+    | first_token :: suffix -> (
+        match first_token.Tokenizer.variant with
+        | Tokenizer.EOF -> Empty
+        | _ ->
+            Tree (*Will need to modify this in the case for handling an error*)
+              (parse_lox_expression
+                 {
+                   program_tokens = Array.of_list program_token_list;
+                   position = 0;
+                   well_formed = true;
+                 }))
+
+  let command file_contents =
+    let lexed_file = Tokenizer.tokenize file_contents in
+    if not lexed_file.well_formed then exit 65
+    else
+      let file_ast = parse lexed_file.program_tokens in
+      match file_ast with
+      | Tree exp -> print_string (serialize_lox_expression exp)
+      | Empty -> ()
+      | Malformed -> exit 65
 end
 
 (*Might want to later make the repl also a module*)
@@ -672,8 +800,7 @@ let () =
 
   let file_contents = In_channel.with_open_text filename In_channel.input_all in
 
-  (* You can use print statements as follows for debugging, they'll be visible when running tests. *)
-  Printf.eprintf "Logs from your program will appear here!\n";
-  let lexed_file = Tokenizer.tokenize file_contents in
-  Tokenizer.print_lexed_tokens lexed_file.program_tokens;
-  if lexed_file.well_formed then () else exit 65
+  match command with
+  | "tokenize" -> Tokenizer.command file_contents
+  | "parse" -> Parser.command file_contents
+  | _ -> assert false
